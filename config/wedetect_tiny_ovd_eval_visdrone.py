@@ -1,7 +1,6 @@
 """Tiny 域适配模型评测 VisDrone test-dev 考卷（1280 推理，10 类统一词表写法）。
 
-mmdet test 输出 pkl 后用 eval/eval_ovd.py --ignore 离线算指标
-（ignore_regions/others_regions 不计 FP）。
+单步评测：test.py 直接输出指标（OvdCocoMetric，ignore=True 处理类 0/11 区域）。
 """
 _base_ = ["wedetect_tiny_ovd_finetune.py"]
 
@@ -52,4 +51,4 @@ test_dataloader = dict(
     sampler=dict(type="DefaultSampler", shuffle=False),
     dataset=test_dataset)
 
-test_evaluator = dict(type="CocoMetric", ann_file=ANN, metric="bbox")
+test_evaluator = dict(type="OvdCocoMetric", ann_file=ANN, ignore=True)

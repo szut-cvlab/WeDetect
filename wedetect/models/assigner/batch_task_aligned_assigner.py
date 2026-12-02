@@ -180,6 +180,10 @@ class BatchTaskAlignedAssigner(nn.Module):
         eps (float): Eps to avoid log(0). Default set to 1e-9
         use_ciou (bool): Whether to use ciou while calculating iou.
             Defaults to False.
+        num_max_boxes (int): GT cap per image inside the assigner. 0 means
+            no limit. Dense UAV mosaics (1000+ GT) blow up the
+            [B, num_gt, num_priors] alignment tensors; exceeding the cap
+            keeps a uniform-random subset (unbiased across box sizes).
     """
 
     def __init__(self,
@@ -188,7 +192,8 @@ class BatchTaskAlignedAssigner(nn.Module):
                  alpha: float = 1.0,
                  beta: float = 6.0,
                  eps: float = 1e-7,
-                 use_ciou: bool = False):
+                 use_ciou: bool = False,
+                 num_max_boxes: int = 0):
         super().__init__()
         self.num_classes = num_classes
         self.topk = topk
@@ -196,6 +201,7 @@ class BatchTaskAlignedAssigner(nn.Module):
         self.beta = beta
         self.eps = eps
         self.use_ciou = use_ciou
+        self.num_max_boxes = num_max_boxes
 
     @torch.no_grad()
     def forward(
@@ -258,6 +264,22 @@ class BatchTaskAlignedAssigner(nn.Module):
 
         if num_gt == 0:
             return assigned_result
+
+        if self.num_max_boxes and num_gt > self.num_max_boxes:
+            # 每图随机均匀抽取 num_max_boxes 个 GT（无效槽位以 -1 排除），
+            # 封顶 [B, num_gt, num_priors] 显存尖峰
+            keep = self.num_max_boxes
+            rand_score = torch.rand(batch_size, num_gt, device=gt_bboxes.device)
+            rand_score = torch.where(pad_bbox_flag.squeeze(-1) > 0, rand_score,
+                                     torch.full_like(rand_score, -1.0))
+            keep_idx = rand_score.topk(keep, dim=-1).indices
+            gt_bboxes = torch.gather(
+                gt_bboxes, 1, keep_idx.unsqueeze(-1).expand(-1, -1, 4))
+            gt_labels = torch.gather(
+                gt_labels, 1, keep_idx.unsqueeze(-1).expand(-1, -1, 1))
+            pad_bbox_flag = torch.gather(
+                pad_bbox_flag, 1, keep_idx.unsqueeze(-1).expand(-1, -1, 1))
+            num_gt = keep
 
         pos_mask, alignment_metrics, overlaps = self.get_pos_mask(
             pred_bboxes, pred_scores, priors, gt_labels, gt_bboxes,

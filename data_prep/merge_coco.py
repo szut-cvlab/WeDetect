@@ -35,8 +35,12 @@ def merge(names):
                          "bbox": a["bbox"], "area": a["area"],
                          "iscrowd": a.get("iscrowd", 0)})
         names_seen |= set(old.values())
-    return images, anns, [{"id": NAME2UID[n], "name": n, "supercategory": ""}
-                          for n in sorted(names_seen)]
+    # 单集 json 可能列了本划分无实例的类（如 mobdrone_train 的 surfboard/lifebuoy），
+    # 合并产物只保留真有框的类，避免下游拿到零框类
+    used = {a["category_id"] for a in anns}
+    cats = [{"id": NAME2UID[n], "name": n, "supercategory": ""}
+            for n in sorted(names_seen) if NAME2UID[n] in used]
+    return images, anns, cats
 
 
 for out, names in OUTS.items():

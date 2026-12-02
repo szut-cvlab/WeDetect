@@ -88,13 +88,13 @@ BaiduPCS-Go download /apps/bypy/train.zip -save /mnt/sda1/datasets/drone -p 20
 | ATR-UMOD | `atrumod.json` | 11 | 13,245 / 161,787 | `atrumod2coco.py` |
 | MOBDrone | `mobdrone_train.json` | 5 | 6,730 / 9,221 | `mobdrone2coco.py --split train` |
 | SeaDronesSee | `seadronessee.json` | 5 | 10,477 / 67,390 | `seadronessee2coco.py` |
-| **合计** | 7 份 | 29 | **86,672 / 1,896,640** | — |
+| 合计 | 7 份 | 27 | 86,672 / 1,896,640 | — |
 
-**1,896,640 是训练实例数**（七集 annotations 总数，dataloader 真正看到的条数），对外发布与命名都用它。全图入池，切块只在方法侧训练与推理时按需做，tile 不落盘。类数相加 51、去重后 29。
+1,896,640 是训练实例数（七集 annotations 总数，dataloader 真正看到的条数），对外发布与命名都用它。全图入池，切块只在方法侧训练与推理时按需做，tile 不落盘。类数相加 51、去重后 27。
 
 命名：`{dataset}.json` 是入池标注，`{dataset}_class_texts.json` 是类名表。
 
-**Uni objectness 微调按边切 1280**（该实验时 FOD 为 5 集口径，海洋二集后扩为 7 集）：任一边 >1600 的图切块（切边恒 1280 规则在 `slice_coco.py`，`python3 data_prep/slice_coco.py --ann <ds>.json --dataset <DATASET>`）；mosaic 会把 >1280 子图缩到 1280，切块避免丢小目标。
+Uni objectness 微调按边切 1280（该实验时 FOD 为 5 集口径，海洋二集后扩为 7 集）：任一边 >1600 的图切块（切边恒 1280 规则在 `slice_coco.py`，`python3 data_prep/slice_coco.py --ann <ds>.json --dataset <DATASET>`）；mosaic 会把 >1280 子图缩到 1280，切块避免丢小目标。
 
 | 数据集 | 微调用 json | 图 / 框 | 处置 |
 | --- | --- | --- | --- |
@@ -103,11 +103,11 @@ BaiduPCS-Go download /apps/bypy/train.zip -save /mnt/sda1/datasets/drone -p 20
 | HazyDet | `hazydet_tiles.json` | 30,169 / 480,690 | 2,866 张 1601–2560 带切块，其余原图登记 |
 | CODrone | `codrone_tiles.json` | 43,440 / 532,613 | 全 3840×2160 |
 | ATR-UMOD | `atrumod.json` | 13,245 / 161,787 | 全 640×512，不切 |
-| **合计** | 5 份 | **123,187 / 2,064,562** | — |
+| 合计 | 5 份 | 123,187 / 2,064,562 | — |
 
-**格式与路径**：只吃标准 COCO（`WeCocoDataset`→`YOLOv5CocoDataset`→`mmdet.CocoDataset`），框一律 `[x, y, w, h]`；`file_name` 相对 `/mnt/sda1/datasets/drone` 且带集名前缀，全池共用一个 `data_root`。
+格式与路径：只吃标准 COCO（`WeCocoDataset`→`YOLOv5CocoDataset`→`mmdet.CocoDataset`），框一律 `[x, y, w, h]`；`file_name` 相对 `/mnt/sda1/datasets/drone` 且带集名前缀，全池共用一个 `data_root`。
 
-**类名规则**（词表在这张表里定，各数据集小节不再逐个评论）：只用空格分隔，禁连字符与下划线；同一概念在不同源必须写成同一个词，否则合并词表时裂成两个类、两个 embedding；错拼由各自 ALIAS 收敛。
+类名规则（词表在这张表里定，各数据集小节不再逐个评论）：只用空格分隔，禁连字符与下划线；同一概念在不同源必须写成同一个词，否则合并词表时裂成两个类、两个 embedding；错拼由各自 ALIAS 收敛。
 
 | 源写法 | 池内写法 | 出处 |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ BaiduPCS-Go download /apps/bypy/train.zip -save /mnt/sda1/datasets/drone -p 20
 | `motor` | `motorcycle` | CODrone 原始名；ATR 原始名本就是 motorcycle、不改。标准名见 §2.3 |
 | `suv` | `SUV` | ATR-UMOD，缩写按论文写法；两种写法 embedding 余弦 0.980，无精度差 |
 
-合并后 29 词，无连字符与下划线残留。源内划分 `pedestrian` / `people`（VisDrone）、`boat` / `ship`（CODrone，7,143 / 434 框）在 §2.3 统一词表里都保留为独立类。写法差异的 embedding 距离用 `data_prep/check_class_tokenizer.py` 实测。
+合并后 27 词，无连字符与下划线残留。源内划分 `pedestrian` / `people`（VisDrone）、`boat` / `ship`（CODrone，7,143 / 434 框）在 §2.3 统一词表里都保留为独立类。写法差异的 embedding 距离用 `data_prep/check_class_tokenizer.py` 实测。
 
 | 原始形态 | 数据集 | 转换 |
 | --- | --- | --- |
@@ -126,9 +126,9 @@ BaiduPCS-Go download /apps/bypy/train.zip -save /mnt/sda1/datasets/drone -p 20
 | 旋转框 | CODrone、ATR-UMOD | 四顶点 min/max 取外接矩形 |
 | 自由文本 | COD 管线 | 取 `fine`（缺则 `mid`）当类名，三段另存 |
 
-**校验**：框数守恒、坐标不越界、每集抽 20 张画框核对、`file_name 校验 missing=0`。
+校验：框数守恒、坐标不越界、每集抽 20 张画框核对、`file_name 校验 missing=0`。
 
-**判重**：只看框不看图。两图框按 IoU ≥ 0.5 归并，`并集 ÷ 较大那张` ≤1.05 才算真冗余（留标注全的那份），≥1.2 是同一场景不同时刻（都留）。视频抽帧类先按时间抽帧再判。独立目标数另算：逐序列按帧序走，同类 IoU ≥ 0.5 就接上、30 帧未见即闭合，数轨迹条数——断裂只会多算，所以是上限。UAVDT 这么量出来 train 42.3 万框只剩 ≤1,911 个目标（平均每目标被标 221 帧），整集排除。
+判重：只看框不看图。两图框按 IoU ≥ 0.5 归并，`并集 ÷ 较大那张` ≤1.05 才算真冗余（留标注全的那份），≥1.2 是同一场景不同时刻（都留）。视频抽帧类先按时间抽帧再判。独立目标数另算：逐序列按帧序走，同类 IoU ≥ 0.5 就接上、30 帧未见即闭合，数轨迹条数——断裂只会多算，所以是上限。UAVDT 这么量出来 train 42.3 万框只剩 ≤1,911 个目标（平均每目标被标 221 帧），整集排除。
 
 #### 2.1.1 VisDrone
 
@@ -160,7 +160,7 @@ datasetninja 重打包版，RGB 与红外成对，只用 RGB 半边。XML 标注
 | 目标边长 | 16–32px 47.6%、32–64px 45.0%、≥64px 6.2%、<16px 仅 1.2% |
 | 分辨率 | 840×712，全部一致 |
 
-**不去重**：pHash 判掉的不是同一场景——被删图 80.2% 的框在保留图里找不到任何 IoU ≥ 0.1 的目标。
+不去重：pHash 判掉的不是同一场景——被删图 80.2% 的框在保留图里找不到任何 IoU ≥ 0.1 的目标。
 
 #### 2.1.3 HazyDet
 
@@ -175,7 +175,7 @@ datasetninja 重打包版，RGB 与红外成对，只用 RGB 半边。XML 标注
 | 真实雾 | 600 | 19,296 | 收（与 RDDTS 同一批，MD5 全同） |
 | 合成雾，有同名清晰图 | 5,907 | 234,354 | 不收，同一批实例的第二个域 |
 
-合计 11,543 张 / 380,128 框（候选 11,600，剔除同帧双标注 55 张、清洗后变空 2 张）。**不去重**：并集比值中位 1.48，可安全删的仅 0.4%。
+合计 11,543 张 / 380,128 框（候选 11,600，剔除同帧双标注 55 张、清洗后变空 2 张）。不去重：并集比值中位 1.48，可安全删的仅 0.4%。
 
 边长分布：<8px 2.3%、8–16 11.3%、16–32 23.9%、32–64 37.4%、≥64 25.1%。
 
@@ -193,18 +193,18 @@ datasetninja 重打包版，RGB 与红外成对，只用 RGB 半边。XML 标注
 
 | 项目 | 统计（实测） |
 | --- | --- |
-| 图 / 框 | **13,245 / 161,787**（13,353 图中 108 个空标注跳过、12 个退化框丢弃） |
+| 图 / 框 | 13,245 / 161,787（13,353 图中 108 个空标注跳过、12 个退化框丢弃） |
 | 逐类 | car 69,340、SUV 36,481、van 18,151、bus 9,797、freight car 9,746、truck 8,553、motorcycle 3,631、tank truck 1,879、trailer 1,870、excavator 1,287、crane 1,052 |
 | 目标边长 | <8px 4.8%、8–16 28.9%、16–32 48.9%、32–64 15.2%、≥64 2.1% |
 | 分辨率 | 640×512 |
 
-**不去重**：相邻编号帧的并集比中位 1.71、A→B 框匹配率 0.00——重打包时文件名被重新编号，相邻编号不是同一场景的相邻帧。
+不去重：相邻编号帧的并集比中位 1.71、A→B 框匹配率 0.00——重打包时文件名被重新编号，相邻编号不是同一场景的相邻帧。
 
 ### 2.2 COD 训练集
 
 #### 2.2.0 图源与管线
 
-COD 图源只有一批：**SkyFind 剔四域 + 同帧去重 + VLM 航拍过滤后的 14,716 张**，清单 `SkyFind/cod_filtered.json`（`{root, images, stats, 阈值}`），下游只读它。FOD 七集 1.89M 框不动。按源统计、划分实测、下载解压与去重细节见 [2026-11-08-uav-skyfind.md](2026-11-08-uav-skyfind.md)；自爬采集脚本 `pexels.py` / `bilibili.py` / `video_frames.py`。
+COD 图源只有一批：SkyFind 剔四域 + 同帧去重 + VLM 航拍过滤后的 14,716 张，清单 `SkyFind/cod_filtered.json`（`{root, images, stats, 阈值}`），下游只读它。FOD 七集 1.89M 框不动。按源统计、划分实测、下载解压与去重细节见 [2026-11-08-uav-skyfind.md](2026-11-08-uav-skyfind.md)；自爬采集脚本 `pexels.py` / `bilibili.py` / `video_frames.py`。
 
 | | 图数 | 说明 |
 | --- | ---: | --- |
@@ -215,7 +215,7 @@ COD 图源只有一批：**SkyFind 剔四域 + 同帧去重 + VLM 航拍过滤�
 | 剩 | 21,346 | 自爬 8,216 + UVSD 3,950 + AU-AIR 2,280 + UAVDT 1,934 + Okutama 1,521 + CARPK 1,221 + Stanford 1,170 + 分割四域 1,054 |
 | − 同帧去重 | −5,914 | dHash 汉明 ≤6，按源内部、簇内取最清晰那张（`data_prep/skyfind_dedup.py`） |
 | − VLM 航拍过滤 | −716 | 自爬地拍 714 + 坏图 2（`data_prep/crawl_vlm_filter.py`，DeepSeek-V4.1-Flash 判视角，20 张人工锚点对拍全一致，16 张抽查 0 污染；逐图标注 `SkyFind/crawl_labels.json`） |
-| **进 COD** | **14,716** | 清单 `SkyFind/cod_filtered.json`，召回结果 `cod_uni_boxes_fodcoco.jsonl` 已同步剔除对应行；最终有框入 `cod.json` 14,556 张（160 张零框剔除，见 §2.3） |
+| 进 COD | 14,716 | 清单 `SkyFind/cod_filtered.json`，召回结果 `cod_uni_boxes_fodcoco.jsonl` 已同步剔除对应行；最终有框入 `cod.json` 14,556 张（160 张零框剔除，见 §2.3） |
 
 #### 2.2.1 产出流程
 
@@ -238,7 +238,7 @@ CUDA_VISIBLE_DEVICES=2 SHARD=0 .venv/bin/python data_prep/cod_uni_recall.py
 CUDA_VISIBLE_DEVICES=3 SHARD=1 .venv/bin/python data_prep/cod_uni_recall.py
 ```
 
-**第一步：纯 FOD 微调**（该实验时 FOD 为 5 集口径）
+第一步：纯 FOD 微调（该实验时 FOD 为 5 集口径）
 
 - 微调前（`cod_uni_boxes.jsonl`）：153 万框 17.2% 大框（>512px），分数与正常框重合（0.23 vs 0.25）阈值杀不掉——Uni 没见过航拍，实例粒度错乱
 - 修法：FOD 69,465 图 / 182 万框（类别并 0 当 objectness）解冻 head/neck 微调 Uni，配方 `wedetect_uni_large_finetune.py`（large + 1280）
@@ -246,7 +246,7 @@ CUDA_VISIBLE_DEVICES=3 SHARD=1 .venv/bin/python data_prep/cod_uni_recall.py
 - ckpt `wedetect_large_uni_fod.pth`，全量复召 `cod_uni_boxes_fod.jsonl`：尺度先验被拉向小目标，UVSD 70% 图含碎片大框，FOD 缺 >256px 尺度段
 - 抽 50 张快速对比：`data_prep/fod_recheck.py` → `recheck_base.jsonl` / `recheck_fod.jsonl`
 
-**第二步：FOD + COCO replay 重训**
+第二步：FOD + COCO replay 重训
 
 - 修法：COCO replay，`make_coco_replay.py` 严格口径（COCO 图全部标注框 ∈ 22 类白名单：交通工具/交通设施/动物，与 FOD 词表重合），31,623 图 15.9 万框，`ConcatDataset` 挂 FOD+COCO 共 154,810 图，4 epochs
 - ckpt `wedetect_large_uni_fodcoco.pth`，全量复召 `cod_uni_boxes_fodcoco.jsonl`
@@ -326,17 +326,17 @@ CUDA_VISIBLE_DEVICES=3 SHARD=1 NUM_SHARDS=2 .venv-sam3/bin/python data_prep/sam3
 | --- | ---: | ---: | --- |
 | coarse | 62 | —（训练不用） | vehicle 407,960 / person 60,155 / boat 25,775 / animal 3,078 |
 | mid | 316 | 230（剔 86 个 JUNK） | car 342,609 / pedestrian 56,271 / boat 27,795 / truck 19,984 |
-| fine | 437 | **288（管线类名，训练词表 178 见 §2.3）** | sedan 175,324 / car 130,394 / pedestrian 56,257 / suv 21,384 |
+| fine | 437 | 288（管线类名，训练词表 172 见 §2.3） | sedan 175,324 / car 130,394 / pedestrian 56,257 / suv 21,384 |
 
 清洗（`data_prep/normalize_vocab.py`，输入 `named.jsonl`）：同义词合并 + 拼写修复 + motor 按 coarse 分流（vehicle→motorcycle / boat→motorboat）+ JUNK 剔除。2026-11-23 建筑家族九词（house/building/apartment/shed/warehouse/cabin/hut/church/tower/factory）入 JUNK 整体剔除：俯拍下类间边界无判据、标注覆盖任意、SAM3 recover 对 house 粒度漂移，当背景 stuff。
 
-输出 `SkyFind/cod_uni_boxes_fodcoco_sam3_named_norm.jsonl`：499,506 框 / 288 类 / 零 reject 行（经 §2.3 尾类归并落在统一词表 178 类内）。头部陡：sedan+car+pedestrian 占 72.5%，尾类见 top40。
+输出 `SkyFind/cod_uni_boxes_fodcoco_sam3_named_norm.jsonl`：499,506 框 / 288 类 / 零 reject 行（经 §2.3 尾类归并落在统一词表内）。头部陡：sedan+car+pedestrian 占 72.5%，尾类见 top40。
 
 ##### 2.2.1.4 SAM3 概念补漏
 
 输入 `named_norm.jsonl`（499,506 框），`data_prep/sam3_recover.py` 4 卡并行：每图喂该图已有框出现过的 fine 概念词，SAM3 1008 tile 扫图；SCORE 0.5 → 跨 tile/概念 NMS 0.5 → 贴切线截断框剔除 → 与已有框 IoU 0.3 去重。只补图中已有类型的漏检实例。
 
-输出 `SkyFind/cod_uni_boxes_fodcoco_sam3_named_norm_recover.jsonl`（`{file, i, box, score, label}`，i 续编），与 named_norm 合计 **630,574 框 / 288 类**（<4px 框处置见 2.2.1.5）。2026-11-23 建筑九词入 JUNK 后同步过滤 recover（剔 11,489 行）。
+输出 `SkyFind/cod_uni_boxes_fodcoco_sam3_named_norm_recover.jsonl`（`{file, i, box, score, label}`，i 续编），与 named_norm 合计 630,574 框 / 288 类（<4px 框处置见 2.2.1.5）。2026-11-23 建筑九词入 JUNK 后同步过滤 recover（剔 11,489 行）。
 
 | | 数值 |
 | --- | ---: |
@@ -368,18 +368,19 @@ CUDA_VISIBLE_DEVICES=3 SHARD=1 NUM_SHARDS=2 .venv-sam3/bin/python data_prep/sam3
 
 ### 2.3 COD + FOD 训练池
 
-统一词表 **178 类**（COD 171 + FOD 29，交集 22 类），其中 117 个 ≤4 框尾类归并或剔除，落盘 `data/coco_anno/vocab_merged.json`（0-based，按名排序固定 id），归并表 `data/coco_anno/vocab_tail_map.json`。单集 json 的 category_id 是生成时的词表快照，**merge 时按类名重映射**（`merge_coco.py`），单集 json 不随词表重排重跑——单集独立使用只需 categories 顺序与其 class_texts 一致。
+统一词表 172 类（COD 165 + FOD 27，交集 20 类），其中 123 个尾类归并或剔除，落盘 `data/coco_anno/vocab_merged.json`（0-based，按名排序固定 id），归并表 `data/coco_anno/vocab_tail_map.json`。单集 json 的 category_id 是生成时的词表快照，merge 时按类名重映射（`merge_coco.py`），单集 json 不随词表重排重跑——单集独立使用只需 categories 顺序与其 class_texts 一致。
 
 | 处理 | 内容 |
 | --- | --- |
 | 同名直接合并（22 类） | car / truck / bus / van / bicycle / tricycle / boat / ship / pedestrian / motorcycle / SUV / crane / excavator / trailer / traffic sign / traffic light / tank truck / person / swimmer / surfboard / lifebuoy / jetski |
 | 尾类归并（117 类） | 每个类在 ovd 里只有 1–4 框：75 类并入上位类（133 框，如 giraffe→animal、gondola→boat、military ship→ship），42 类丢弃（87 框，家居物件/误标/飞行器细分） |
+| 同义合并（6 对） | street sign→road sign（88 框）、outrigger canoe→canoe（8）、hot air balloon→balloon（28）、lounge chaise→lounge chair（10）、road sign→traffic sign（411）、suitcase→luggage（6）。boathouse/houseboat 不并（船库 vs 住家船，零共现）；chair 系（armchair/lawn chair/lounge chair/stool）与 car/truck/boat/ship 的子类保持分开 |
 | COD 改名 3 处 | suv→SUV（21,666 框；另有 6 框尾类并入，SUV 合计 21,672）；tanker truck→tank truck（25 框）；chaise lounge→lounge chaise（499 框，中心词后置） |
 | FOD 改名 1 处 | motor→motorcycle：在 `visdrone2coco.py` / `codrone2coco.py` / `atrumod2coco.py` 源头改掉（VisDrone 原生类别索引、CODrone 原始名 motor、ATR 原始名 motorcycle），bbox 坐标不动 |
 | 海洋二集改名 3 处 | MOBDrone wood→driftwood、life_buoy→lifebuoy；SeaDronesSee life_saving_appliances→life saving appliances（类名禁下划线），bbox 坐标不动 |
 | 保持分离 | people（人群）≠ pedestrian（单人）；FOD freight car（货车）≠ COD train（铁道）；sign 与 traffic sign 分开；lifebuoy（救生圈）≠ life saving appliances（救生设备）≠ buoy（浮标） |
 
-1. `data_prep/build_unified_vocab.py`：读 SkyFind 288 类表 + FOD 7 json 的 categories + `vocab_tail_map.json`（人工审定的归并/剔除表，重跑只读），产出 `data/coco_anno/vocab_merged.json`（178 类）
+1. `data_prep/build_unified_vocab.py`：读 SkyFind 288 类表 + FOD 7 json 的 categories + `vocab_tail_map.json`（人工审定的归并/剔除表，重跑只读），产出 `data/coco_anno/vocab_merged.json`（172 类）
 2. `data_prep/{visdrone,codrone,dronevehicle,hazydet,atrumod,mobdrone,seadronessee}2coco.py`：各自读生成时的词表快照写统一 id（FOD 不经归并表），产出 7 个训练 json + `*_class_texts.json`；评测 json（`visdrone_testdev` / `mobdrone_test`）同脚本 `--split` 生成，同为统一词表 id、不经归并表（见 §3）
 3. `data_prep/cod2coco.py`：输入 `vocab_merged.json` + `vocab_tail_map.json` + `SkyFind/cod_uni_boxes_fodcoco_sam3_named_norm_all.jsonl`（label 先查归并表再取 id）+ `cod_uni_boxes_fodcoco.jsonl`（宽高字典）；输出 `cod.json` + `cod_class_texts.json`，file_name `SkyFind/train/<file>`，160 张零框剔除（lifebuoy 移出 drop 表后 COD 内 4 框回归）
 4. `data_prep/merge_coco.py`：拼训练入口，各集按类名重映射到当前统一 id，只留标准字段（image: id/file_name/width/height；ann: id/image_id/category_id/bbox/area/iscrowd），image_id/ann_id 重编；输出 `fod.json`（7 集合并）与 `ovd.json`（cod + fod），数量见下表
@@ -392,9 +393,9 @@ CUDA_VISIBLE_DEVICES=3 SHARD=1 NUM_SHARDS=2 .venv-sam3/bin/python data_prep/sam3
 
 | | 图 | 框 | 框/图 | 类 |
 | --- | ---: | ---: | ---: | ---: |
-| fod | 86,672 | 1,896,640 | 21.9 | 29 |
-| cod | 14,556 | 630,491 | 43.3 | 171 |
-| ovd | 101,228 | 2,527,131 | 25.0 | 178 |
+| fod | 86,672 | 1,896,640 | 21.9 | 27 |
+| cod | 14,556 | 630,491 | 43.3 | 165 |
+| ovd | 101,228 | 2,527,131 | 25.0 | 172 |
 | COCO train2017 | 118,287 | 860,001 | 7.3 | 80 |
 | LVIS v1 train | 100,170 | ~1.27M | 12.7 | 1,203 |
 
@@ -410,14 +411,36 @@ CUDA_VISIBLE_DEVICES=3 SHARD=1 NUM_SHARDS=2 .venv-sam3/bin/python data_prep/sam3
 
 ### 2.4 train+val 划分
 
-`data_prep/split_train_val.py` 从 `ovd.json` 切 val（seed=0 可复现）→ `ovd_train.json` / `ovd_val.json`；模型选择用，考卷不参与调参。防泄漏：CODrone 按场景整组、MOBDrone 按视频流整组、其余按图随机，组不跨 train/val。
+`data_prep/split_train_val.py` 从 `ovd.json` 切 val（seed=0）。防泄漏：CODrone 按场景整组、MOBDrone 按视频流整组、其余按图随机，组不跨 train/val。
+
+规则：
+
+优先级：train 能学 > val 能测。
+
+1. 每类 train 至少留 `max(3, ⌈语料图数/2⌉)`（语料 ≤20 图时留一半）；语料仅 1 图的类整张留 train。
+2. 富类（语料 >100 图）：val 按"每类 100 框"用该类密度反算所需图数，硬上限 `min(120, 语料/4)`。
+3. 稀薄类：val 至多 3 图、至多语料 1/4，且不得让 train 低于第 1 条。
+4. 补张数 = 目标 − 该类已在 val 的图数（稀有类常共用一图，不扣会把它在 train 抽干）。
+5. val 图数不足 1,200 时只从"所有类都是富类"的图里补，稀薄类训练图不动。
+6. 落盘前修复 + 断言：任何类 train ≥1 图；语料 ≥2 图的类 train 与 val 各 ≥1 图；组不跨 train/val。
 
 | | 图 | 框 |
 | --- | ---: | ---: |
-| ovd_train | 98,198 | 2,440,066 |
-| ovd_val   | 3,030  | 87,065   |
+| ovd_train | 99,260 | 2,441,719 |
+| ovd_val   | 1,968  | 85,412    |
 
-val 分源（VisDrone / CODrone / DroneVehicle / HazyDet / ATR-UMOD / MOBDrone / SeaDronesSee / COD）：208 / 297 / 820 / 342 / 393 / 219 / 310 / 441。类覆盖 172/178，未覆盖 6 类 = 全语料仅 1 图的类。
+val 分源（VisDrone / CODrone / DroneVehicle / HazyDet / ATR-UMOD / MOBDrone / SeaDronesSee / COD）：83 / 330 / 328 / 137 / 157 / 298 / 156 / 479。
+
+按 LVIS 频率桶（每类在训练集出现的图数）。图列按类累加，一图含多类会重复计入，故合计大于实际 99,260 / 1,968 图；框列无重复：
+
+| 桶 | 类数 | 训练图 | 训练框 | val 图 | val 框 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| rare 1–10 图 | 75 | 354 | 2,089 | 143 | 938 |
+| common 11–100 图 | 52 | 1,743 | 5,022 | 357 | 958 |
+| frequent >100 图 | 45 | 283,212 | 2,434,608 | 8,116 | 83,516 |
+| 合计 | 172 | 285,309 | 2,441,719 | 8,616 | 85,412 |
+
+覆盖：train 172/172 类有框；val 165/172（≥3 图的 144/172），未覆盖的 7 类即语料仅 1 图的类（唯一那图留 train）。train 图 ≤3 的类 32 个，最薄 fish 1 框、lifebuoy 2 框。
 
 ## 3. 评测集准备
 
@@ -429,7 +452,7 @@ val 分源（VisDrone / CODrone / DroneVehicle / HazyDet / ATR-UMOD / MOBDrone /
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 28,074 | 21,006 | 6,376 | 5,845 | 5,771 | 2,940 | 2,659 | 1,302 | 599 | 530 |
 
-ignore 处理：类 0/11 区域只在 json 留档不进 GT；检出未匹配 GT 且落在 ignore 区域不计 FP（VisDrone 官方 devkit 语义）。标准 COCOeval 做不到，**评测逻辑和代码需重写，待实现**。
+ignore 处理：类 0/11 区域只在 json 留档不进 GT；检出落在 ignore 区域不计 FP（VisDrone 官方 devkit 语义）。实现方式是把 ignore 区域注入成 `iscrowd=1` 的伪 GT（`eval/eval_ovd.py: extend_with_ignore`），pycocotools 对 crowd GT 匹配上的检出置 `dtIg`，既不算 TP 也不算 FP，且不计入召回分母——与 devkit 等价，无需重写 COCOeval。评测入口见 `OvdCocoMetric(ignore=True)`。
 
 ### 3.2 MOBDrone test（海洋）
 
@@ -481,7 +504,7 @@ wget -c "https://zenodo.org/records/5996890/files/MOBDrone_videos.zip?download=1
 | 40m | 24,857 | 24,843 | 8,189 | 16,676 |
 | 50m | 20,514 | 24,812 | 8,669 | 42,572 |
 | 60m | 21,858 | 26,148 | 1,668 | 5,102 |
-| **总计** | **88,566** | **92,077** | **37,604** | **89,612** |
+| 总计 | 88,566 | 92,077 | 37,604 | 89,612 |
 
 #### 4.1.2 抽帧、打包与传回
 

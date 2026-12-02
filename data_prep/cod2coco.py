@@ -9,7 +9,6 @@ COD_RENAME = {"suv": "SUV", "tanker truck": "tank truck"}
 
 vocab = json.load(open(f"{COCO_DIR}/vocab_merged.json"))
 cat_id = {n: i for i, n in enumerate(vocab)}
-assert set(COD_RENAME.values()) <= set(vocab)
 
 # 尾类归并表：先归并/剔除，再查统一 id（见 notes/2026-11-07 §2.3）
 TAIL = json.load(open(f"{COCO_DIR}/vocab_tail_map.json"))
@@ -17,8 +16,16 @@ DROP, MERGE = set(TAIL["drop"]), TAIL["merge"]
 
 
 def map_label(label):
+    """改名 -> 归并到不动点（归并表可成链：chaise -> lounge chaise -> lounge chair）。"""
     n = COD_RENAME.get(label, label)
-    return None if n in DROP else MERGE.get(n, n)
+    if n in DROP:
+        return None
+    seen = set()
+    while n in MERGE:
+        assert n not in seen, f"merge 表成环: {n}"
+        seen.add(n)
+        n = MERGE[n]
+    return n
 
 wh = {}
 for line in open(WH_JSONL):

@@ -13,16 +13,17 @@ label -> category_id 按 ann json 的 categories 顺序映射（评测 config �
 import argparse
 import json
 import pickle
+import sys
+from pathlib import Path
 
-import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 from tqdm import tqdm
 
-BINS = [("all", 0.0, 1e10), ("<16", 0.0, 16.0 ** 2), ("16-32", 16.0 ** 2, 32.0 ** 2),
-        ("32-64", 32.0 ** 2, 64.0 ** 2), (">64", 64.0 ** 2, 1e10)]
-IOU_THRS = np.linspace(0.5, 0.95, 10, endpoint=True)
-MAX_DETS = [100, 300, 500]
+from eval.ovd_diag import (BINS, FIELDS, IOU_THRS, MAX_DETS,
+                           compute_diagnostics, normalize_fields)
 
 
 class TqdmCOCOeval(COCOeval):
@@ -70,41 +71,20 @@ def extend_with_ignore(coco):
     return n_inj
 
 
-def run_eval(coco, dets, tag):
-    e = TqdmCOCOeval(coco, coco.loadRes(dets), "bbox")
-    e.params.catIds = sorted(coco.cats)
-    e.params.iouThrs = IOU_THRS
-    e.params.maxDets = MAX_DETS
-    e.params.areaRng = [[lo, hi] for _, lo, hi in BINS]
-    e.params.areaRngLbl = [n for n, _, _ in BINS]
-    e.evaluate()
-    e.accumulate()
-
-    def ap(a, m):
-        p = e.eval["precision"][:, :, :, a, m]
-        return p[p > -1].mean() if (p > -1).any() else float("nan")
-
-    def ap_at(t, a, m):
-        p = e.eval["precision"][t, :, :, a, m]
-        return p[p > -1].mean() if (p > -1).any() else float("nan")
-
-    def ar(t, a, m):
-        r = e.eval["recall"][t, :, a, m]
-        return r[r > -1].mean() if (r > -1).any() else float("nan")
-
-    def ar_all(a, m):
-        r = e.eval["recall"][:, :, a, m]
-        return r[r > -1].mean() if (r > -1).any() else float("nan")
-
-    print(f"\n[{tag}]  " + "  ".join(f"{n:>6}" for n, _, _ in BINS)
-          + "   (maxDets=500)")
-    print(f"{'AP@.5:.95':<12}" + "  ".join(f"{ap(a, 2):6.3f}" for a in range(len(BINS))))
-    print(f"{'AP@.5':<12}" + "  ".join(f"{ap_at(0, a, 2):6.3f}" for a in range(len(BINS))))
-    print(f"{'AR@.5:.95':<12}" + "  ".join(f"{ar_all(a, 2):6.3f}" for a in range(len(BINS)))
-          + "   (maxDets=500)")
-    print(f"{'AR@.5':<12}" + "  ".join(f"{ar(0, a, 2):6.3f}" for a in range(len(BINS)))
-          + "   (maxDets=500)")
-    return e
+def run_eval(coco, dets, tag, fields=None, freq_json=None):
+    fields = normalize_fields(fields)
+    cat_ids = sorted(coco.cats)
+    got, _ = compute_diagnostics(coco, dets, cat_ids, fields, freq_json,
+                                 eval_cls=TqdmCOCOeval)
+    print(f"\n[{tag}]  fields={','.join(fields)}  (maxDets=500)")
+    for fam in ("AP", "AP50", "AR50"):
+        if fam in fields:
+            print(f"{fam:<12}" + "  ".join(
+                f"{got[f'{fam}_{name}']:6.3f}" for name, _, _ in BINS))
+    for key in ("MICRO", "OA", "AP_rare", "AP_common", "AP_frequent"):
+        if key in got:
+            print(f"{key:<12}{got[key]:6.3f}")
+    return got
 
 
 def main():
@@ -113,6 +93,10 @@ def main():
     ap.add_argument("--ann", required=True, help="考卷 COCO json（统一词表 id）")
     ap.add_argument("--ignore", action="store_true",
                     help="启用 VisDrone ignore_regions/others_regions 处理（仅 VisDrone json 支持）")
+    ap.add_argument("--fields", default="AP,AP50,AR50",
+                    help="逗号分隔，可选 " + ",".join(FIELDS))
+    ap.add_argument("--freq-json", default=None,
+                    help="f/r/c 桶映射，默认 data/coco_anno/ovd_freq_bucket.json")
     args = ap.parse_args()
 
     ann = json.load(open(args.ann))
@@ -125,12 +109,12 @@ def main():
     print(f"pkl: {len(dets)} dets")
 
     coco = COCO(args.ann)
-    run_eval(coco, dets, "standard")
+    run_eval(coco, dets, "standard", args.fields, args.freq_json)
 
     if args.ignore:
         n_inj = extend_with_ignore(coco)
         print(f"\n注入 ignore 伪 crowd ann {n_inj} 条")
-        run_eval(coco, dets, "ignore-aware")
+        run_eval(coco, dets, "ignore-aware", args.fields, args.freq_json)
 
 
 if __name__ == "__main__":

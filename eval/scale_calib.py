@@ -112,7 +112,7 @@ def ap_summary(ann_path, dets, ignore=False):
     if ignore:
         extend_with_ignore(coco)
     e = TqdmCOCOeval(coco, coco.loadRes(dets), "bbox")
-    e.params.maxDets = [100, 300, 500]
+    e.params.maxDets = [500]
     e.params.areaRng = [[lo, hi] for _, lo, hi in BINS]
     e.params.areaRngLbl = [n for n, _, _ in BINS]
     e.evaluate()
@@ -120,13 +120,13 @@ def ap_summary(ann_path, dets, ignore=False):
     p = e.eval["precision"]
 
     def ap(t, a):
-        x = p[t, :, :, a, 2]
+        x = p[t, :, :, a, 0]
         return float(x[x > -1].mean()) if (x > -1).any() else float("nan")
 
     ap50 = [ap(0, a) for a in range(len(BINS))]
     apm = []
     for a in range(len(BINS)):
-        x = p[:, :, :, a, 2]
+        x = p[:, :, :, a, 0]
         apm.append(float(x[x > -1].mean()) if (x > -1).any() else float("nan"))
     return apm, ap50
 

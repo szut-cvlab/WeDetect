@@ -1,15 +1,15 @@
 """Tiny 检测底座域适配：ovd_train 全参微调，文本塔 lr_mult=0.01 跟训，1280 切片输入。
 
 配方沿 config/wedetect_base_coco_full_tuning_8xbs4_2e-5.py（COCO 全参微调），
-数据换 ovd_train.json（FOD 七集 + COD，98,198 图 / 2,440,066 框），val 用 ovd_val.json
-（3,030 图，考卷不参与调参）。数据口径见 notes/2026-11-07 §2.4。
+数据换 ovd_train.json（FOD 七集 + COD，99,260 图 / 2,441,719 框），val 用 ovd_val.json
+（1,968 图，考卷不参与调参）。数据口径见 notes/2026-11-07 §2.4。
 """
 _base_ = ["wedetect_tiny.py"]
 
 import json
 
 VOCAB = json.load(open("/mnt/sda1/datasets/drone/coco/vocab_merged.json"))
-num_classes = len(VOCAB)  # 178，assigner 与负类池；metainfo 顺序 = 词表 id 顺序
+num_classes = len(VOCAB)  # 172，assigner 与负类池；metainfo 顺序 = 词表 id 顺序
 num_training_classes = 80  # 每样本 texts 上限（正类+负采样），YOLO-World 同款
 
 load_from = "checkpoints/WeDetect/wedetect_tiny.pth"
@@ -33,15 +33,20 @@ model = dict(
     num_test_classes=num_classes,
     bbox_head=dict(head_module=dict(num_classes=num_training_classes)),
     # assigner num_classes = 每样本 texts 数（head 输出维数），非词表大小
-    train_cfg=dict(assigner=dict(num_classes=num_training_classes)),
+    # num_max_boxes：密集 mosaic 画布 GT 封顶（>400 仅 ~0.5% 画布），防 [B,G,33600] 尖峰 OOM（iter4300 实测炸过）
+    train_cfg=dict(assigner=dict(num_classes=num_training_classes,
+                                 num_max_boxes=400)),
     # 密集场景 NMS top-300 打满（VisDrone 84% 图），统一 500 口径与 eval_ovd 对齐
     test_cfg=dict(max_per_img=500),
 )
 
 # ---- train pipeline（1280 版，含 RandomLoadText 在线词表） ----
+# TileCrop：>1280 原图在内存裁原生窗（§切图协议，锚点采样消除边缘饥饿），
+# 主角/拼块/mixup 素材共用本列表，小图透传
 pre_transform = [
     dict(type="LoadImageFromFile", backend_args=None),
     dict(type="LoadAnnotations", with_bbox=True),
+    dict(type="WeDetectTileCrop", img_scale=1280, min_size=4.0),
 ]
 
 text_transform = [
@@ -201,12 +206,13 @@ val_dataloader = dict(
 test_dataloader = val_dataloader
 
 val_evaluator = dict(
-    type="CocoMetric",
+    type="OvdCocoMetric",
     ann_file="/mnt/sda1/datasets/drone/coco/ovd_val.json",
-    metric="bbox")
+    fields=["AP", "AP50", "micro", "oa", "frc"])
 test_evaluator = val_evaluator
 
-val_cfg = dict(type="ValLoop")
+# val 走内存切图，GT 用原图 ovd_val.json；test.py 仍走整图 TestLoop
+val_cfg = dict(type="OvdTiledValLoop")
 test_cfg = dict(type="TestLoop")
 
 # ---- 训练设置（照 COCO 全参配方） ----

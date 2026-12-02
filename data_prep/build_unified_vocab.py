@@ -15,8 +15,18 @@ TAIL = json.load(open(f"{COCO_DIR}/vocab_tail_map.json"))
 DROP, MERGE = set(TAIL["drop"]), TAIL["merge"]
 
 
+def resolve(n):
+    """归并表可能成链（chaise -> lounge chaise -> lounge chair），落到不动点。"""
+    seen = set()
+    while n in MERGE:
+        assert n not in seen, f"merge 表成环: {n}"
+        seen.add(n)
+        n = MERGE[n]
+    return n
+
+
 def collapse(names):
-    return {MERGE.get(n, n) for n in names if n not in DROP}
+    return {resolve(n) for n in names if n not in DROP}
 
 
 cod = collapse({COD_RENAME.get(n, n) for n in json.load(open(COD_CLASSES_FILE))})
@@ -27,6 +37,10 @@ for k in FOD_FILES:
 fod = collapse({FOD_RENAME.get(n, n) for n in fod})
 
 vocab = sorted(cod | fod)
-assert not (set(MERGE.values()) - set(vocab)), set(MERGE.values()) - set(vocab)
+# 归并链的终点必须仍是词表里的类；中间名（如 lounge chaise）不算
+bad = {resolve(v) for v in MERGE.values()} - set(vocab)
+assert not bad, f"归并目标不在词表：{sorted(bad)}"
+assert not ({resolve(v) for v in COD_RENAME.values()} - set(vocab)), \
+    f"改名目标不在词表：{sorted({resolve(v) for v in COD_RENAME.values()} - set(vocab))}"
 json.dump(vocab, open(f"{COCO_DIR}/vocab_merged.json", "w"), indent=1)
 print(len(vocab), "classes ->", f"{COCO_DIR}/vocab_merged.json")
