@@ -20,6 +20,12 @@ train_batch_size_per_gpu = 2  # bs4 实测 OOM（无/有 AMP 都爆 16GB），�
 accumulative_counts = 8       # 2卡×bs2×8 = 有效 batch 32 = 官方 8xbs4
 sync_bn = "torch"             # 63 个 BatchNorm2d：2卡×bs2 每卡统计只有 2 图，SyncBN 聚合后 4 = 官方单卡 4（mmengine 0.10 要字符串，不能 True）
 max_epochs = 12
+# rank0 切图 val 单轮 >10min，NCCL 默认 600s 会让其他 rank 广播超时
+env_cfg = dict(
+    cudnn_benchmark=False,
+    mp_cfg=dict(mp_start_method="fork", opencv_num_threads=0),
+    dist_cfg=dict(backend="nccl", timeout=10800),
+)
 close_mosaic_epochs = 4
 save_epoch_intervals = 1
 persistent_workers = True

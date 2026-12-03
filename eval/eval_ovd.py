@@ -109,12 +109,13 @@ def main():
     print(f"pkl: {len(dets)} dets")
 
     coco = COCO(args.ann)
-    run_eval(coco, dets, "standard", args.fields, args.freq_json)
-
     if args.ignore:
         n_inj = extend_with_ignore(coco)
-        print(f"\n注入 ignore 伪 crowd ann {n_inj} 条")
-        run_eval(coco, dets, "ignore-aware", args.fields, args.freq_json)
+        print(f"注入 ignore 伪 crowd ann {n_inj} 条")
+        label = "ignore-aware"
+    else:
+        label = "standard"
+    run_eval(coco, dets, label, args.fields, args.freq_json)
 
 
 if __name__ == "__main__":
